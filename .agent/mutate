@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mutate — credit one preservation pin with the stack's mutation tool (p74; cosmic-ray 8.7.0).
 
-`CLAUDE.md` `Engineering` Verification integrity: a pin that already passes counts once the
+`.agent/law/late.md` Verification integrity: a pin that already passes counts once the
 mutation tool, default operators, shows it killing mutants over the files it imports or calls.
 Scope = every `src/cement_runtime/*.py` line the pin EXECUTES while it runs, traced after its
 module is loaded (a mutant on a line the pin never runs is unkillable by it and says nothing about

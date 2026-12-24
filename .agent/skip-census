@@ -24,8 +24,8 @@ import sys
 # `ast.unparse` spelling (single quotes), which is what the census compares.
 PLATFORM_GUARD = "sys.platform.startswith('linux') and pathlib.Path('/proc').is_dir()"
 # (file, test id, kind, condition) -> reason class. A new member = a gate change in its own unit,
-# its `.agent/deferred.md` row (reason + the check that restores it) first (`CLAUDE.md`
-# `Engineering` Verification integrity).
+# its `.agent/deferred.md` row (reason + the check that restores it) first
+# (`.agent/law/late.md` Verification integrity).
 ALLOWED = {
     (
         "tests/test_source.py",

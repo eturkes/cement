@@ -9,17 +9,21 @@
 #                                replay) + spec-lint; iteration only, no ledger rows
 #   .agent/gate --omit-d28       full gate with the suite minus D28, NAMED as a split run
 #                                (`.claude/rules/history-gates.md`); CI's split leg
+#   .agent/gate --static         every step but unittest, build + wheels: the fast gate of a
+#                                text-only diff (`.claude/rules/ops.md` Fast gate); no ledger rows
 set -u
 cd "$(dirname "$0")/.." || exit 2
 case "${1:-}" in
   "") mode="full" ;;
   --omit-d28) mode="split" ;;
+  --static) mode="static" ;;
   *) mode="fast" ;;
 esac
+case $mode in full | split) ledgered=1 ;; *) ledgered=0 ;; esac
 ledger=${CEMENT_GATE_LEDGER:-$(git rev-parse --path-format=absolute --git-common-dir)/cement-gate-ledger.tsv}
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 tree=unknown
-if [ "$mode" != fast ]; then
+if [ "$ledgered" -eq 1 ]; then
   # The graded tree = the working tree's own tree id (`HEAD^{tree}` when clean), written through
   # a scratch copy of the index so the real one stays untouched.
   index=$(mktemp)
@@ -41,8 +45,7 @@ durations=(--durations 10)
 step format uv run ruff format --check
 step lint uv run ruff check
 step types uv run mypy
-if [ "${1:-}" = "--omit-d28" ]; then
-  shift
+if [ "$mode" != fast ]; then
   step audit uv audit --locked --preview-features audit-command
   step constraints uv run python .agent/owui-audit --lock examples/command_source/build-constraints.txt --no-holds
   step secrets .agent/gitleaks
@@ -58,30 +61,16 @@ if [ "${1:-}" = "--omit-d28" ]; then
   step scratch uv run python .agent/decisions/p10-scratch-census.py
   step queue uv run python .agent/decisions/m3-deferred-validate.py
   step reports uv run python .agent/decisions/m3-report-validate.py --all
-  step unittest uv run python .agent/suite --omit-d28 "${durations[@]}"
+fi
+case $mode in
+  full) step unittest uv run python -m unittest discover -s tests -t . "${durations[@]}" ;;
+  split) step unittest uv run python .agent/suite --omit-d28 "${durations[@]}" ;;
+  static) echo "gate: STATIC RUN — omits unittest, build, wheels" >&2 ;;
+  fast) step unittest uv run python .agent/suite --omit-d28 "${durations[@]}" "$@" ;;
+esac
+if [ "$ledgered" -eq 1 ]; then
   step build uv build
   step wheels .agent/decisions/p34-two-wheel-smoke.sh
-elif [ $# -eq 0 ]; then
-  step audit uv audit --locked --preview-features audit-command
-  step constraints uv run python .agent/owui-audit --lock examples/command_source/build-constraints.txt --no-holds
-  step secrets .agent/gitleaks
-  step actions .agent/zizmor
-  step shell .agent/shellcheck
-  step skips uv run python .agent/skip-census
-  step register uv run python .agent/register-audit --gate
-  step articles uv run python .agent/article-audit
-  step law uv run python .agent/law-census
-  step stored-ints uv run python .agent/decisions/p03-stored-int-census.py
-  step anchors uv run python .agent/decisions/p76-anchor-census.py --quiet
-  step revisions uv run python .agent/decisions/p94-sha-census.py
-  step scratch uv run python .agent/decisions/p10-scratch-census.py
-  step queue uv run python .agent/decisions/m3-deferred-validate.py
-  step reports uv run python .agent/decisions/m3-report-validate.py --all
-  step unittest uv run python -m unittest discover -s tests -t . "${durations[@]}"
-  step build uv build
-  step wheels .agent/decisions/p34-two-wheel-smoke.sh
-else
-  step unittest uv run python .agent/suite --omit-d28 "${durations[@]}" "$@"
 fi
 step spec-lint .agent/spec-lint
 printf '\n%-10s %4s %9s  %s\n' step rc seconds verdict
@@ -94,7 +83,7 @@ for i in "${!names[@]}"; do
     "${secs[$i]}" "${rcs[$i]}" "$verdict" "$class"
   rows+=("$row")
 done
-if [ "$mode" != fast ]; then
+if [ "$ledgered" -eq 1 ]; then
   [ -s "$ledger" ] || printf '#date\ttree\tmode\tstep\tseconds\trc\tverdict\tclass\tnote\n' >> "$ledger"
   printf '%s\n' "${rows[@]}" >> "$ledger"
   printf '\n'

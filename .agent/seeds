@@ -9,7 +9,7 @@ excludes wheel failure seeds, embedded-copy/umask replay, and owui-audit hold re
 rc 0 = every selected expectation matched and every worktree restored; 1 = a
 verdict differs; 2 = setup/restoration failure. --self-test repeats the selected
 set after neutralizing skip-census: exactly S12's four red seeds must change.
-CPU-heavy (suites, D28 replays, a mutation run) ⇒ run the whole runner as one
+CPU-heavy (suites, D28 replays, a mutation run) → run the whole runner as one
 scheduled job; it schedules nothing itself (machine commands → `CLAUDE.local.md`).
 Network is required by uv
 audit and uncached gitleaks, zizmor and shellcheck downloads. A private mirror keeps test commits, worktrees,
@@ -288,6 +288,11 @@ class Runner:
                        r"^ledger: 22 rows → "],
                       env={"PATH": str(shim) + os.pathsep + os.environ["PATH"],
                            "CEMENT_GATE_LEDGER": str(self.temp / "ledger-red.tsv")})
+            # The text-only fast gate: every step but the three it names on stderr.
+            self.case(sid, "static", root, [".agent/gate", "--static"], 1,
+                      [r"^gate: STATIC RUN — omits unittest, build, wheels$", r"^lint\s+1\s+[0-9.]+\s+red$",
+                       r"^reports\s+0\s+[0-9.]+\s+green\n(?:spec-lint)\s+0\s+[0-9.]+\s+green\n*\Z"],
+                      env={"PATH": str(shim) + os.pathsep + os.environ["PATH"]})
             self.case(sid, "ledger-self-test", root, [sys.executable, ".agent/gate-ledger", "--self-test"], 0,
                       [r"^SELF-TEST: PASS \(11 cases, 0 failed\)$"])
             self.case(sid, "full-table", root, [".agent/gate"], 0,
@@ -343,6 +348,11 @@ class Runner:
                 plant = self.temp / f"spec-{name}.md"
                 plant.write_text(replace(spec, "\n## Tasks\n", f"\n{block}\n## Tasks\n"))
                 self.case("S03", name, root, [".agent/spec-lint", plant], rc, tokens)
+            # A task row that names the queue file is no pointer to it.
+            plant = self.temp / "spec-task-row-pointer.md"
+            plant.write_text(replace(spec, "\n- Queue = `.agent/deferred.md`", "\n- [ ] p00 `.agent/deferred.md`"))
+            self.case("S03", "task-row-pointer", root, [".agent/spec-lint", plant], 1,
+                      [r"Tasks last line = pointer to \.agent/deferred\.md"])
 
     def S04(self):
         sid = "S04"
@@ -710,6 +720,9 @@ unittest.main()
             docs = root / "docs/architecture.md"
             with changed(docs, docs.read_text() + "\nRun /home/someone/bin/tool.\n"):
                 self.python(sid, "machine-path", root, census, 1, [r"^HOME-PATHS: docs/architecture\.md:\d+: machine path /home/someone"])
+            law = root / ".agent/law/late.md"
+            with changed(law, law.read_text() + "\nRun /home/someone/bin/tool.\n"):
+                self.python(sid, "machine-path-in-law", root, census, 1, [r"^HOME-PATHS: \.agent/law/late\.md:\d+: machine path /home/someone"])
             # The reason heads the paragraph: deleting the comment block leaves the suppression bare.
             local = root / "examples/open_webui/local.py"
             with changed(local, substitute(local.read_text(), r"(?m)^ +# Fixed arguments: .*\n +# another line .*\n", "")):
@@ -724,6 +737,9 @@ unittest.main()
             docs = root / "docs/architecture.md"
             with changed(docs, docs.read_text() + "\nSee `.scratch/s27-seed/notes.md`.\n"):
                 self.python(sid, "unmarked", root, census, 1, [r"^UNMARKED docs/architecture\.md:\d+: See `\.scratch/s27-seed/notes\.md`"])
+            claude = root / "CLAUDE.md"
+            with changed(claude, claude.read_text() + "\nSee `.scratch/s27-seed/notes.md`.\n"):
+                self.python(sid, "unmarked-template", root, census, 1, [r"^UNMARKED CLAUDE\.md:\d+: See `\.scratch/s27-seed/notes\.md`"])
             contract = root / ".agent/decisions/p136-store-contract.md"
             text = contract.read_text()
             marker = text.index("Machine-local: each `.scratch/` path in this file")

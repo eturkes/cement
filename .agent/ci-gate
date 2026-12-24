@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ci-gate <unit> — the full gate as CI's parallel fan-out (`.claude/rules/ops.md` Template
-# rulings (5)): push HEAD to `ci/<unit>`, watch the Gate run of exactly that commit, print each
-# leg + D28's replay line, import both legs' step-ledger rows, delete the branch once green.
+# rulings (5)): push HEAD to `ci/<unit>`, watch every run of exactly that commit there, print each
+# leg + D28's replay line, import the step-ledger rows, delete the branch once green.
 # rc 0 = every leg green, branch deleted; 1 = a leg red (branch kept: fix, amend, rerun);
 # 2 = usage, a tracked change outside HEAD, or no run for the pushed commit.
 set -euo pipefail
@@ -12,21 +12,27 @@ branch="ci/$1"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "ci-gate: commit first: tracked changes outside HEAD" >&2; exit 2; }
 sha=$(git rev-parse HEAD)
 git push -f -q origin "HEAD:refs/heads/$branch"
-run=
-for _ in $(seq 60); do
-  run=$(gh run list --branch "$branch" --commit "$sha" --workflow gate.yml --event push --limit 1 \
-    --json databaseId --jq '.[0].databaseId // empty')
-  [ -n "$run" ] && break
-  sleep 5
+# Each workflow starts its own run seconds after the push (the newest per workflow counts), so the
+# list is complete once two reads 15 s apart match.
+runs='' seen=-
+for _ in $(seq 20); do
+  runs=$(gh run list --branch "$branch" --commit "$sha" --event push --limit 100 \
+    --json databaseId,workflowName \
+    --jq '[group_by(.workflowName)[] | max_by(.databaseId).databaseId | tostring] | join(" ")')
+  [ -n "$runs" ] && [ "$runs" = "$seen" ] && break
+  seen=$runs
+  sleep 15
 done
-[ -n "$run" ] || { echo "ci-gate: no Gate run for $sha on $branch within 300 s" >&2; exit 2; }
-echo "ci-gate: $branch commit $sha tree $(git rev-parse 'HEAD^{tree}') run $run"
+[ -n "$runs" ] || { echo "ci-gate: no run for $sha on $branch within 300 s" >&2; exit 2; }
+echo "ci-gate: $branch commit $sha tree $(git rev-parse 'HEAD^{tree}') run $runs"
 rc=0
-gh run watch "$run" --exit-status --interval 30 > /dev/null || rc=1
-gh run view "$run" --json jobs --jq '.jobs[] | "\(.conclusion)\t\(.name)"'
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-gh run view "$run" --log > "$log" 2> /dev/null || true
+for run in $runs; do
+  gh run watch "$run" --exit-status --interval 30 > /dev/null || rc=1
+  gh run view "$run" --json jobs --jq '.jobs[] | "\(.conclusion)\t\(.name)"'
+  gh run view "$run" --log >> "$log" 2> /dev/null || true
+done
 d28=$(grep -o -m 1 'D28: [0-9]* revisions.*' "$log" || true)
 echo "${d28:-D28 line: absent}"
 # Both legs' step rows enter the local step ledger (`.claude/rules/ops.md` Step ledger).

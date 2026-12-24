@@ -18,9 +18,30 @@ expected value traced to the contract or an independent oracle; a finding outsid
 `.agent/deferred.md` row with its acceptance check. A fix earns ONE re-review round against its
 acceptance check alone. Open rows = an issue still open after that round + an IMPLEMENT mutation
 survivor its unit left unruled, open until a `consultant` rules it against the contract before
-the phase closes (`CLAUDE.md` `Engineering` Review + Verification integrity). A pass here is a
+the phase closes (`.agent/law/late.md` `Review` + Verification integrity). A pass here is a
 reviewer's opinion about the repository: neither a replay verdict nor a promotion receipt
 (`docs/architecture.md` `## Stability and verification claims` names all three).
+
+## Template refresh → agents@b2b50d0 (MAINTAIN, request) — target = the diff this commit lands, base `f101e8e`
+
+Template delta = agents@6c4b3f4..02cce73 (last template commit; HEAD b2b50d0): pushes = MAIN's; phase + design law moved to `.agent/law/`, teammate law to the host file; a text-only diff skips the full gate; CI run ids by commit; `⇒ ≥ ≈` banned; advisor fits = the host file's; spec-lint's queue pointer = a non-task row. Obligations O1-O9 = the commit body. Reviewer = MAIN alone (`.agent/law/late.md` Who reviews: no `kernel` code, public interface or persisted data). Check set R1-R12 fixed in scratch before the first edit.
+
+| id | lens | verdict | basis (MAIN-verified) |
+|---|---|---|---|
+| R1 | template fidelity | pass | `cmp` rc 0 for all 14 copies vs the template; HEAD's 11 = agents@6c4b3f4 → no local edit lost; 3 law files new. |
+| R2 | obligation coverage | pass | 13 upstream commits touch the copies; each meaning change → O1-O9, moved text = met as it stands. |
+| R3 | dispositions | pass | repo edits O1-O5, O7-O9; practice O6; no clause waits on a past phase moment. |
+| R4 | keys | pass | every live-law key naming a moved clause points at `.agent/law/late.md` or the host file's teammate law; left on `CLAUDE.md`: `Authoring`, `Execution` Git, `Session flow` Checkpointing, all still there. |
+| R5 | old forms | pass | 9 forms: 0 live hits, control 1+ each; hits left = closed ledger, older sections here, `p118-contract.md`, `cr1-rule-review.py` (history). |
+| R6 | spec preservation | pass | `Intent` byte-identical; `Decisions` + `Artifacts` differ by the sign replacement alone (script equality); `Tasks` + 1 session row. |
+| R7 | signs | pass | live law holds one `⇒`, a verbatim quote of `nucllei-contract.md` N1 (p142); tests + prototype comments → p160. |
+| R8 | check edits | pass | gate, ci-gate, law census, scratch census, spec-lint: each stronger or equal, fired before + after (commit body). |
+| R9 | queue | pass | p160 born with `Accept`; grader PASS. |
+| R10 | push law | pass | `ops.md` Commits, Tags, rulings (5) agree: `ci/*` first, `main` once green, tags never pushed. |
+| R11 | history range | pass | no `tests/` or `examples/` path in the diff → D28's range unmoved. |
+| R12 | full gate | pass | the CI gate run in the commit body. |
+
+Findings: none open. Register: p160.
 
 ## Template refresh → agents@6c4b3f4 (MAINTAIN, request) — target = the diff this commit lands, base `279a4a5`
 
