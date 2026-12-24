@@ -1645,7 +1645,10 @@ class MigrationBatteryTests(unittest.TestCase):
                     with _detached_worktree(ROOT, revision) as tree:
                         (tree / "tests" / pathlib.Path(__file__).name).unlink(missing_ok=True)
                         result = _run(
-                            [sys.executable, *D28_INNER], cwd=tree, root=tree, timeout=600
+                            [sys.executable, *D28_INNER],
+                            cwd=tree,
+                            root=tree,
+                            timeout=D28_REPLAY_LIMIT,
                         )
                     output = result.stdout + result.stderr
                     self.assertEqual(result.returncode, 0, _result(result))
@@ -1842,6 +1845,9 @@ class MigrationBatteryTests(unittest.TestCase):
 # green verdicts on the 3.13 full leg (run 39962224658: all 81 range revisions green).
 D28_START = "99f260a"
 D28_VERDICT_FORMAT = "cement-d28-verdict-v1"
+# Bounds a hung replay, never a slow host: the newest suite took 713 s at a 1-minute load of 16-20
+# on 8 CPUs, against 172 s on a quiet CI runner (p154).
+D28_REPLAY_LIMIT = 1800
 # The inner run, verbatim: it is part of what a verdict proved, so it is part of the key.
 D28_INNER = ("-m", "unittest", "discover", "-s", "tests", "-t", ".")
 

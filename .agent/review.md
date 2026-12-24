@@ -22,6 +22,20 @@ the phase closes (`.agent/law/late.md` `Review` + Verification integrity). A pas
 reviewer's opinion about the repository: neither a replay verdict nor a promotion receipt
 (`docs/architecture.md` `## Stability and verification claims` names all three).
 
+## D28 replay limit (MAINTAIN, on-path gate change, p154 half) — target = the diff this commit lands, base `5f34602`
+
+Reviewer = MAIN alone (no `kernel` code, public interface or persisted data). Check set fixed before the edit.
+
+| id | lens | verdict | basis (MAIN-verified) |
+|---|---|---|---|
+| R1 | the old limit errs | pass | split gate in the gate image at load 16-20: `Ran 1650 tests in 710.5s`, green, past the 600 s D28 allowed the same suite; p70 = the limit's own red at load 8.7-11. |
+| R2 | the new limit still fires | pass | S06: a 60 s sleep under a 3 s limit → `TimeoutExpired`, `FAILED (failures=5, errors=1)`. |
+| R3 | grading unchanged | pass | inner argv, rc 0 + `Ran` floor + verdict key untouched → every recorded verdict still matches (`0 replayed` on CI). |
+| R4 | history range | pass | D28's pathspec excludes this file → no new range revision. |
+| R5 | readers of the file | pass | tripwires census rc 0; `tests.test_migration_battery` + `tests.test_lifecycle_removal_battery` green. |
+
+Findings: none open. p154 keeps its `tests/test_source.py` half.
+
 ## Template refresh → agents@b2b50d0 (MAINTAIN, request) — target = the diff this commit lands, base `f101e8e`
 
 Template delta = agents@6c4b3f4..02cce73 (last template commit; HEAD b2b50d0): pushes = MAIN's; phase + design law moved to `.agent/law/`, teammate law to the host file; a text-only diff skips the full gate; CI run ids by commit; `⇒ ≥ ≈` banned; advisor fits = the host file's; spec-lint's queue pointer = a non-task row. Obligations O1-O9 = the commit body. Reviewer = MAIN alone (`.agent/law/late.md` Who reviews: no `kernel` code, public interface or persisted data). Check set R1-R12 fixed in scratch before the first edit.

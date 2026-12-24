@@ -471,6 +471,11 @@ class FloorSeeds(unittest.TestCase):
     def test_small_replay(self):
         with mock.patch.object(m, "_run", return_value=subprocess.CompletedProcess([], 0, "HEAD\n", "")), mock.patch.object(m, "_d28_verdict", return_value=(948, "OK")):
             m.MigrationBatteryTests.test_d28_gate_1_stays_green_at_every_commit_never_only_at_the_last(self)
+    def test_hung_replay(self):
+        newest = subprocess.run(["git", "rev-list", "-1", "HEAD", "--", "tests", "examples", ":(exclude)tests/test_migration_battery.py"],
+                                check=True, capture_output=True, text=True).stdout.strip()
+        with mock.patch.multiple(m, D28_START=newest, D28_REPLAY_LIMIT=3, D28_INNER=("-c", "import time; time.sleep(60)")):
+            m.MigrationBatteryTests.test_d28_gate_1_stays_green_at_every_commit_never_only_at_the_last(self)
     def test_collapsed_census(self):
         for field in ("read_sites", "write_sites", "helpers"):
             values = {"read_sites": 17, "write_sites": 13, "helpers": list(range(12))}
@@ -480,7 +485,7 @@ class FloorSeeds(unittest.TestCase):
 unittest.main()
 '''
             self.case("S06", "floors", root, [sys.executable, "-c", code], 1,
-                      [r"FAILED \(failures=5\)", "no migration commit", "948 not greater than or equal to 949",
+                      [r"FAILED \(failures=5, errors=1\)", r"TimeoutExpired: .*time\.sleep\(60\).* timed out after 3 seconds", "no migration commit", "948 not greater than or equal to 949",
                        "0 not greater than or equal to 17", "0 not greater than or equal to 13",
                        "0 not greater than or equal to 12"])
             self.suite("S06", "census-control", root, ["tests.test_read_capability_census"], 0, [r"^OK$"])
