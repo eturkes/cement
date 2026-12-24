@@ -1,0 +1,35 @@
+# Gate image: one uv + one build of each supported Python on every machine that runs the gate in it,
+# so D28's verdict keys (`sys.version`, SQLite; `.claude/rules/history-gates.md`) match across them.
+# Every input is fixed (digests, one Debian archive date, the Pythons uv's own release lists), so each
+# machine builds the same layers from this file. Bump + freshness: `.claude/rules/pins.md`.
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+
+FROM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+# The archive as of the base tag's date. git: D28 worktrees + the history scans; curl: `.agent/fetch-tool`;
+# gawk: the step ledger; procps: the process-tree tests.
+ARG SNAPSHOT=20261123T000000Z
+RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/debian/%s\nSuites: trixie trixie-updates\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: http://snapshot.debian.org/archive/debian-security/%s\nSuites: trixie-security\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' "$SNAPSHOT" "$SNAPSHOT" >/etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gawk git procps \
+ && rm -rf /var/lib/apt/lists/* /var/log/* /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old
+COPY --from=uv /uv /uvx /usr/local/bin/
+ENV LANG=C.UTF-8 \
+    UV_PYTHON=3.15 \
+    UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+    UV_PYTHON_PREFERENCE=only-managed
+# 3.15 = the full gate's line (D28), 3.12 = the split run's + the `wheels` step's; the pinned uv fixes
+# each patch. The stdlib is read-only to the gate's user, so its bytecode is built here, else every
+# process compiles its imports again. The same bytes everywhere take unchecked-hash (a timestamp would record
+# the unpack time), -f (uv's own probe leaves timestamped files), PYTHONHASHSEED=0 (constant order) + one
+# process, no -j (marshal's output depends on what the same worker compiled before).
+RUN uv python install --no-bin 3.15 3.12 \
+ && for python in /opt/uv-python/cpython-3.*.*-*/bin/python3; do \
+      PYTHONHASHSEED=0 "$python" -m compileall -q -f --invalidation-mode unchecked-hash "${python%/bin/python3}/lib" || exit 1; \
+    done \
+ && chmod -R a+rX /opt/uv-python
+# The environment + uv's cache live in the per-project home the run mounts; the host's `.venv` stays untouched.
+ENV UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/.offload/home/venv
+# The suite commits in scratch repositories.
+RUN git config --system user.name "cement-gate" \
+ && git config --system user.email "cement-gate@users.noreply.github.com"

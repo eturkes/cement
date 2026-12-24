@@ -682,6 +682,18 @@ unittest.main()
                 self.case("S23", "jail-python", root, [sys.executable, ".agent/pins"], 1,
                           [r"^python split leg +3\.12 +3\.13 +BEHIND", r"^requires-python floor +3\.12 +3\.13 +BEHIND",
                            r"^nucllei jail stand-in python +3\.13 +3\.12 +BEHIND"])
+            # The gate image's pins: its uv + base against their sources, its archive date + Pythons against the
+            # base tag + the CI legs.
+            image = root / ".devcontainer/Containerfile"
+            planted = image.read_text()
+            for pattern, new in ((r"astral-sh/uv:[0-9.]+@", "astral-sh/uv:0.13.5@"), (r"debian:trixie-\d{8}-slim", "debian:trixie-20261020-slim"),
+                                 (r"\bUV_PYTHON=3\.\d+", "UV_PYTHON=3.13"), (r"--no-bin 3\.\d+ 3\.\d+", "--no-bin 3.15 3.13")):
+                planted = substitute(planted, pattern, new)
+            with changed(image, planted):
+                self.case("S23", "gate-image", root, [sys.executable, ".agent/pins"], 1,
+                          [r"^gate image uv +0\.13\.5 +\S+ +BEHIND", r"^gate image debian +20261020 +\d+ +BEHIND",
+                           r"^gate image debian archive +\d+ +20261020 +BEHIND", r"^gate image python +3\.13 +\S+ +BEHIND",
+                           r"^gate image python lines +3\.15 3\.13 +.*BEHIND"])
             # Hash-pinned locks (p34, p131): a lowered pin drifts from a fresh compile of the header.
             provider = root / "examples/command_source/pyproject.toml"
             constraints = root / "examples/command_source/build-constraints.txt"

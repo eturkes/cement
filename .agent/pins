@@ -36,6 +36,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PROVIDER = "examples/command_source/pyproject.toml"
 CONSTRAINTS = "examples/command_source/build-constraints.txt"
 OWUI_LOCK = "examples/open_webui/local-requirements.txt"
+IMAGE = ".devcontainer/Containerfile"
 # pin name -> the open queue row that holds it below latest.
 HELD: dict[str, str] = {"open-webui target": "p144"}
 COOLDOWN = datetime.timedelta(days=7)
@@ -193,6 +194,21 @@ def newest_cpython_line() -> str:
     return f"3.{max(lines)[0]}"
 
 
+def debian_dates() -> dict[str, datetime.datetime]:
+    """Dated trixie-slim base tags on Docker Hub → push time."""
+
+    tags = http_json("https://hub.docker.com/v2/repositories/library/debian/tags?name=trixie-2&page_size=100")
+    return {found.group(1): instant(tag["tag_last_pushed"]) for tag in tags["results"]
+            if (found := re.fullmatch(r"trixie-(\d{8})-slim", tag["name"]))}
+
+
+def newest_debian() -> str:
+    dates = debian_dates()
+    if not dates:
+        raise SourceError("Docker Hub library/debian: no trixie-<date>-slim tag")
+    return max(dates)
+
+
 def newest_runner() -> str:
     readme = run("gh", "api", "repos/actions/runner-images/contents/README.md", "-H",
                  "Accept: application/vnd.github.raw")
@@ -310,6 +326,18 @@ def pins() -> list[tuple[str, str, object, str, object]]:
     rows.append(("python full leg", full, newest_cpython_line, "uv python list --only-downloads", None))
     rows.append(("python split leg", split, lambda: jail, "nucllei jail stand-in", None))
     rows.append(("requires-python floor", floor, lambda: jail, "nucllei jail stand-in", None))
+    # The gate image: each Python's patch = the newest its pinned uv ships, as in the CI legs.
+    image = read(IMAGE)
+    image_uv = one(r"^FROM ghcr\.io/astral-sh/uv:([0-9.]+)@sha256:[0-9a-f]{64} AS uv$", image, IMAGE)
+    rows.append(("gate image uv", image_uv, lambda: pypi("uv"), "PyPI uv", pypi_feed("uv")))
+    debian = one(r"^FROM docker\.io/library/debian:trixie-(\d{8})-slim@sha256:[0-9a-f]{64}$", image, IMAGE)
+    rows.append(("gate image debian", debian, newest_debian, "Docker Hub library/debian", (debian_dates, None)))
+    archive = one(r"^ARG SNAPSHOT=(\d{8})T000000Z$", image, IMAGE)
+    rows.append(("gate image debian archive", archive, lambda: debian, "the image's base tag", None))
+    default = one(r"\bUV_PYTHON=(3\.\d+)\b", image, IMAGE)
+    installed = one(r"^RUN uv python install --no-bin (3\.\d+ 3\.\d+) ", image, IMAGE)
+    rows.append(("gate image python", default, lambda: full, "gate.yml full leg", None))
+    rows.append(("gate image python lines", installed, lambda: f"{full} {split}", "gate.yml legs", None))
     package = json.loads(read("prototype/webui-demo/package.json"))
     rows.append(("playwright", package["devDependencies"]["playwright"], lambda: npm("playwright"), "npm playwright",
                  npm_feed("playwright")))

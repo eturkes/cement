@@ -22,6 +22,23 @@ the phase closes (`.agent/law/late.md` `Review` + Verification integrity). A pas
 reviewer's opinion about the repository: neither a replay verdict nor a promotion receipt
 (`docs/architecture.md` `## Stability and verification claims` names all three).
 
+## Pool image adoption (MAINTAIN, request) — target = the diff this commit lands, base `1c81f7d`
+
+Tier `data` for the image (the gate it runs re-checks everything it supplies), harness fix in `tests/test_migration_battery.py`. Reviewer = MAIN alone (no `kernel` code, public interface or persisted data). Check set fixed before the diff was read.
+
+| id | lens | verdict | basis (MAIN-verified) |
+|---|---|---|---|
+| R1 | the image supplies every step | pass | split gate in it: 22/22 steps green, `Ran 1650`, skipped none; the full gate runs + their hosts = the commit body. |
+| R2 | equal layers per machine | finding, fixed | first build: the pool host's Python layer differed in one file, `webbrowser.cpython-315.pyc` (`compileall -j0`) → one process; 4 uncached rebuilds + the pool host = equal layers. |
+| R3 | inputs pinned + graded | pass | uv + base by digest, archive by date, Pythons by the pinned uv; `.agent/pins` 5 rows, S23 `gate-image` reds each. |
+| R4 | host state untouched | finding, fixed | an image run cannot see host PIDs → its orphan cleanup deleted a live host run's directory (shown on this clone) → flock on the directory; red test at `1c81f7d`, then all three directions checked live (image cleans beside a host owner, host cleans beside an image owner, a killed owner's directory goes). |
+| R5 | the lock's gaps | pass | a cleaner between `mkdtemp` and the lock → the owner retries on a new directory; nested runs in one process hold distinct open files → never self-cleaned; fds are close-on-exec → no child keeps a dead owner's lock. |
+| R6 | history range + verdict keys | pass | the edited test file sits outside D28's pathspec; keys hold no harness text. |
+| R7 | tree censuses | pass | `.devcontainer/` enters none of the suite's; `law-census` `home-paths` skips it (its unanchored pattern reads the image's `/.offload/home/venv` as a home directory) → p160. |
+| R8 | CI unchanged | pass | no `.github/` edit; legs stay native (owner). |
+
+Findings: 2 raised by MAIN, both fixed here. Zero open.
+
 ## D28 replay limit (MAINTAIN, on-path gate change, p154 half) — target = the diff this commit lands, base `5f34602`
 
 Reviewer = MAIN alone (no `kernel` code, public interface or persisted data). Check set fixed before the edit.

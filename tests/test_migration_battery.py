@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import fcntl
 import hashlib
 import importlib.util
 import io
@@ -2030,10 +2031,11 @@ class D28VerdictCacheTests(unittest.TestCase):
         self.assertGreater(lines["_d28_record"][0], max(replay_asserts[:2]))
 
 
-# p55: every detached worktree lives under one run-scoped directory named for its owner's PID,
-# inside the git common dir (shared by every worktree, inside none, so no tree census sees it).
-# A run that dies before its `finally` leaves that directory + its registration behind; the next
-# run (or `--clean`) removes every run directory whose PID is gone.
+# p55: every detached worktree lives under one run-scoped directory inside the git common dir (shared
+# by every worktree, inside none, so no tree census sees it). Its owner holds a flock on it until it
+# exits; a run that dies before its `finally` leaves the directory + its registration behind, unlocked,
+# and the next run (or `--clean`) removes it. A lock, never the PID: a run in the gate image shares the
+# clone with the host's runs and sees none of their PIDs.
 def _worktree_runs(root: pathlib.Path) -> pathlib.Path:
     common = _run(["git", "rev-parse", "--git-common-dir"], cwd=root, root=root)
     if common.returncode != 0:
@@ -2041,21 +2043,35 @@ def _worktree_runs(root: pathlib.Path) -> pathlib.Path:
     return (root / common.stdout.strip()).resolve() / "cement-test-worktrees"
 
 
+def _lock_run(run: pathlib.Path) -> int | None:
+    """An fd holding `run`'s lock (close it = release), or None while another process holds it."""
+
+    try:
+        lock = os.open(run, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        return None
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(lock)
+        return None
+    return lock
+
+
 def _clean_stale_worktrees(root: pathlib.Path) -> list[pathlib.Path]:
     removed: list[pathlib.Path] = []
     runs = _worktree_runs(root)
     for run in sorted(runs.glob("*-*")) if runs.is_dir() else []:
+        lock = _lock_run(run)
+        if lock is None:
+            continue
         try:
-            os.kill(int(run.name.split("-", 1)[0]), 0)
-            continue
-        except ProcessLookupError:
-            pass
-        except (PermissionError, ValueError):
-            continue
-        for tree in run.iterdir():
-            _run(["git", "worktree", "remove", "--force", str(tree)], cwd=root, root=root)
-        shutil.rmtree(run, ignore_errors=True)
-        removed.append(run)
+            for tree in run.iterdir():
+                _run(["git", "worktree", "remove", "--force", str(tree)], cwd=root, root=root)
+            shutil.rmtree(run, ignore_errors=True)
+            removed.append(run)
+        finally:
+            os.close(lock)
     pruned = _run(["git", "worktree", "prune"], cwd=root, root=root)
     if pruned.returncode != 0:
         raise AssertionError(_result(pruned))
@@ -2067,11 +2083,19 @@ def _run_scoped_directory(root: pathlib.Path) -> Iterator[pathlib.Path]:
     _clean_stale_worktrees(root)
     runs = _worktree_runs(root)
     runs.mkdir(parents=True, exist_ok=True)
-    directory = pathlib.Path(tempfile.mkdtemp(prefix=f"{os.getpid()}-", dir=runs))
+    while True:
+        directory = pathlib.Path(tempfile.mkdtemp(prefix=f"{os.getpid()}-", dir=runs))
+        lock = _lock_run(directory)
+        if lock is not None and directory.is_dir():
+            break
+        # A cleaner took the directory between its creation and its lock.
+        if lock is not None:
+            os.close(lock)
     try:
         yield directory
     finally:
         shutil.rmtree(directory, ignore_errors=True)
+        os.close(lock)
 
 
 class WorktreeOrphanTests(unittest.TestCase):
@@ -2101,6 +2125,15 @@ def interrupted(command, **keywords):
 battery._run = interrupted
 with battery._detached_worktree(pathlib.Path(sys.argv[1]), battery.BASELINE):
     pass
+"""
+
+    LIVE_CHILD = """
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from tests import test_migration_battery as battery
+with battery._run_scoped_directory(pathlib.Path(sys.argv[1])) as directory:
+    print(directory, flush=True)
+    sys.stdin.read()
 """
 
     def worktrees(self) -> set[str]:
@@ -2134,6 +2167,29 @@ with battery._detached_worktree(pathlib.Path(sys.argv[1]), battery.BASELINE):
             pass
         self.assertEqual(self.worktrees(), before)
         self.assertFalse(orphan.parent.exists())
+
+    def test_a_live_run_in_another_pid_namespace_keeps_its_directory(self) -> None:
+        # The gate image: its processes share the clone with the host's and see none of its PIDs.
+        child = subprocess.Popen(
+            [sys.executable, "-c", self.LIVE_CHILD, str(ROOT)],
+            cwd=ROOT,
+            env=_environment(ROOT),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert child.stdout is not None
+        try:
+            run = pathlib.Path(child.stdout.readline().strip())
+            self.assertTrue(run.is_dir())
+            with mock.patch.object(os, "kill", side_effect=ProcessLookupError):
+                removed = _clean_stale_worktrees(ROOT)
+            self.assertNotIn(run, removed)
+            self.assertTrue(run.is_dir())
+        finally:
+            child.communicate(timeout=60)
+        self.assertEqual(child.returncode, 0)
+        self.assertFalse(run.exists())
 
     def test_clean_reports_and_removes_a_killed_run_s_worktree(self) -> None:
         before = self.worktrees()
