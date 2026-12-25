@@ -28,7 +28,7 @@ Tier `data` for the image (the gate it runs re-checks everything it supplies), h
 
 | id | lens | verdict | basis (MAIN-verified) |
 |---|---|---|---|
-| R1 | the image supplies every step | pass | split gate in it: 22/22 steps green, `Ran 1650`, skipped none; the full gate runs + their hosts = the commit body. |
+| R1 | the image supplies every step | pass | split gate in it: 22/22 steps green, `Ran 1650`, skipped none; the full gate in it, on the controller + the pool host: 22/22 each, `Ran 1652`, skipped none, `D28: 67 revisions, 0 replayed` (R9, R10). |
 | R2 | equal layers per machine | finding, fixed | first build: the pool host's Python layer differed in one file, `webbrowser.cpython-315.pyc` (`compileall -j0`) → one process; 4 uncached rebuilds + the pool host = equal layers. |
 | R3 | inputs pinned + graded | pass | uv + base by digest, archive by date, Pythons by the pinned uv; `.agent/pins` 5 rows, S23 `gate-image` reds each. |
 | R4 | host state untouched | finding, fixed | an image run cannot see host PIDs → its orphan cleanup deleted a live host run's directory (shown on this clone) → flock on the directory; red test at `1c81f7d`, then all three directions checked live (image cleans beside a host owner, host cleans beside an image owner, a killed owner's directory goes). |
@@ -36,6 +36,8 @@ Tier `data` for the image (the gate it runs re-checks everything it supplies), h
 | R6 | history range + verdict keys | pass | the edited test file sits outside D28's pathspec; keys hold no harness text. |
 | R7 | tree censuses | pass | `.devcontainer/` enters none of the suite's; `law-census` `home-paths` skips it (its unanchored pattern reads the image's `/.offload/home/venv` as a home directory) → p160. |
 | R8 | CI unchanged | pass | no `.github/` edit; legs stay native (owner). |
+| R9 | a verdict made on one host counts on the other | pass | the range replayed cold in the image, split over both hosts: 72 replays (6 twice), all green, 0 `TimeoutExpired` at a 1-minute load of 9.4-32.7; verdicts merged → 67 of 67 hits in the image, and the pool host's gate replayed none, 34 of its verdicts made on the controller alone. |
+| R10 | a red outside D28 | finding → p161 | the first full gate on the controller: `test_n7…` red, since the worktree was checked out under umask 077 (mode `0700`, the check wants `0755`; text fresh, tracked mode right) → classified `gate`, mode set to 755, rerun green on the same tree. |
 
 Findings: 2 raised by MAIN, both fixed here. Zero open.
 

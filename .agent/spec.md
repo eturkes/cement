@@ -158,7 +158,6 @@ Env + gate = `.claude/rules/ops.md`; stdlib-only Python 3.12+ under `uv`.
 
 ## Tasks
 
-- [ ] Pool image adoption (owner request: clear the last row of the offload repo's queue): `.devcontainer/Containerfile` = the gate image, the first full gate in it (D28 replayed cold), then the same gate on the pool host → `D28: N revisions, 0 replayed`.
 - Queue = `.agent/deferred.md` (`p<nn>`, one entry + acceptance each, unattached; p01-p61 keep full text + evidence + grounds in `.agent/archive/polish.md`, a born row's entry is its whole record; closed rows → `.agent/archive/deferred-closed.md`; grader `uv run python .agent/decisions/m3-deferred-validate.py`); a bare `p<nn>` in a row = that unit owns the queue row.
 
 ## Phase
