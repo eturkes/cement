@@ -131,9 +131,9 @@ negatives = {
     "reordered_labels": base.replace("Patient: Jane Doe\nMRN: MG-100241", "MRN: MG-100241\nPatient: Jane Doe"),
     "new_title": base.replace("PHYSICIAN PROGRESS NOTE", "PHYSICIAN PROGRESS REPORT"),
     "title_case": base.replace("PHYSICIAN PROGRESS NOTE", "Physician Progress Note"),
-    "title_NBSP": base.replace("PHYSICIAN PROGRESS NOTE", "PHYSICIAN PROGRESS NOTE"),
-    "title_BOM": "﻿" + base,
-    "label_zero_width": base.replace("Patient:", "Patient​:"),
+    "title_NBSP": base.replace("PHYSICIAN PROGRESS NOTE", "PHYSICIAN\u00a0PROGRESS NOTE"),
+    "title_BOM": "\ufeff" + base,
+    "label_zero_width": base.replace("Patient:", "Patient\u200b:"),
     "label_full_width_colon": base.replace("Patient:", "Patient："),
     "line_separator": base.replace("\n", " "),
     "missing_body": base.replace("Viral upper respiratory infection.\n", ""),
